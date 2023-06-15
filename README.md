@@ -23,3 +23,13 @@ Locus group (3) is also a set of isoforms at anoter level, where the exons overl
 each other. Highly expressed, adjacent, non-overlapping isoforms kept separate even if 
 a limited number of read throughs are found. These groupings are based on progressive
 isoform clustering in order of the isoform abundance (expression).
+
+Requirements
+-------------
+* [bedtools](https://github.com/arq5x/bedtools2) tested in 2.30
+* ruby (tested in 3.1)
+* awk (tested in GNU Awk 4.0.2)
+
+Author
+-------
+KAWAJI, Hideya

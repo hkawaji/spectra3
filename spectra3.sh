@@ -100,11 +100,15 @@ Common options
 
 
 Requirements
----
-* bedtools (tested with v2.30.0, modified version)
-* ruby
-* awk 
+-------------
+* [bedtools](https://github.com/arq5x/bedtools2) tested in 2.30
+* ruby (tested in 3.1)
+* awk (tested in GNU Awk 4.0.2)
 
+
+Author
+-------
+KAWAJI, Hideya
 
 EOF
   exit 1
