@@ -7,7 +7,7 @@ usage()
 Filter cDNA algnments.
 
   cat INFILE.bam \
-  | $0 [-c min_aln_coverage(0.99)] [-i min_aln_identity(0.95)] [-I max_insert_len(20)]
+  | $0 [-c min_aln_coverage(0.99)] [-i min_aln_identity(0.95)] [-q mapping quality(20)] [-I max_insert_len(20)]
 
 The input alignments require mapping by minimap2
 with the option "--eqx" and "-x splice".
@@ -19,24 +19,25 @@ EOF
   exit 1
 }
 
-
+mapQ=20
 min_aln_coverage=0.99
 min_aln_identity=0.95
 max_insert_len=20
 
 ### handle options
-while getopts c:i:I:h opt
+while getopts c:i:I:q:h opt
 do
   case ${opt} in
   c) min_aln_coverage=${OPTARG};;
   i) min_aln_identity=${OPTARG};;
   I) max_insert_len=${OPTARG};;
+  q) mapQ=${OPTARG};;
   *) usage;;
   esac
 done
 
 
-samtools view ${SAMTOOLS_VIEW_OPT} -h - \
+samtools view -q ${mapQ} -h - \
 | awk \
     --assign min_aln_coverage=$min_aln_coverage \
     --assign min_aln_identity=$min_aln_identity \
