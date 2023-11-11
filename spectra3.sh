@@ -189,7 +189,7 @@ commonCodeRuby=$(cat << 'EOF'
         (bed12A[:blockChromStarts][i-1] - bed12B[:blockChromStarts][i-1]).abs > max_fuzzy_junc
       }
       return 'mismatch: blockChromEnds' if (1 .. (bed12A[:blockCount] - 1)).any?{|i|
-        (bed12B[:blockChromEnds][i-1] - bed12B[:blockChromEnds][i-1]).abs > max_fuzzy_junc
+        (bed12A[:blockChromEnds][i-1] - bed12B[:blockChromEnds][i-1]).abs > max_fuzzy_junc
       }
       return 'match'
     end
