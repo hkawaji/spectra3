@@ -24,7 +24,7 @@ Isoform aggregation selects representative structures among the input.
 
 The condition of the reads or isoforms that are collapsed, aggregated, annotated,
 and assigned (1,2,4,5) is the concordance of the exon/intron structures allowing only
-a specified differences in junctionn boundaries (-z option), 5'-ends (-5) and 3'-ends (-3).
+a specified differences in junctionn boundaries (-j option), 5'-ends (-5) and 3'-ends (-3).
 
 Intronic isogroup (3) refers to a set of isoforms where the introns are subset (likely
 intron retention) or superset (likely template switching in RT) of its representative's. 
