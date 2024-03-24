@@ -1,4 +1,5 @@
-#!/bin/sh
+#!/usr/bin/env bash
+
 
 export PATH=~/opt/bedtools2-v2.30.0-8cae39ef/bin:$PATH
 
@@ -394,7 +395,7 @@ intronicIsogroups ()
         bed12Set = \$entries.collect{|cols| objBed12(cols[0..11])}
         bed12Set.
           sort!{|a,b| b[:blockCount].to_i <=> a[:blockCount].to_i}.
-          sort!{|a,b| b[:score].to_i <=> a[:score].to_i}
+          sort!{|a,b| b[:score].to_f <=> a[:score].to_f}
 
         # find representative for each entry 'i'
         rep2member = {}
@@ -422,9 +423,17 @@ intronicIsogroups ()
         rep2memberG = {}; rep2memberGrev = {};
         (0 .. bed12Set.length-1).each do |i|
           # find representative as 'k', which 'i' belongs to 
-          k = (0 .. (i-1)).find{|j| 
+
+	  # belong to existing locus, when overlapping higher scoring isoforms
+          #k = (0 .. (i-1)).find{|j| 
+          #  bed12OverlapSize( bed12Set[i], bed12Set[j] ) > 0
+          #}
+
+	  # belong to existing locus, when overlapping exisiting representatives (from v0.2)
+          k = rep2memberG.keys.find{|j| 
             bed12OverlapSize( bed12Set[i], bed12Set[j] ) > 0
           }
+
           if k == nil
             # if no representtive found, 'i' become a representative by itself.
             rep2memberG[i] = []
@@ -446,9 +455,9 @@ intronicIsogroups ()
           end
         end
 
-        # print
+        # print per isoGrep
         rep2member.keys.each do |i|
-          #score = bed12Set[i][:score].to_i
+	  # print members first
           rep2member[i].each do |j|
             iso = 'isoG:belongTo:' + bed12Set[i][:name]
             loctype = 'locG:belongTo:loc'
@@ -456,11 +465,14 @@ intronicIsogroups ()
             loc = loctype + \$clusterId.to_s + '.' + rep2memberGrev[j].to_s
             puts bed12Set[j][:line] + \"\t\" + iso + ',' + loc
           end
+	  # print isoG rep # kawaji
+	  aggScore = bed12Set[i][:score].to_f
+          aggScore += rep2member[i].collect{|j| bed12Set[j][:score].to_f}.sum
           iso = 'isoG:rep:' + bed12Set[i][:name]
           loctype = 'locG:belongTo:loc'
           loctype = 'locG:rep:loc' if rep2memberGrev[i] == i
           loc = loctype + \$clusterId.to_s + '.' + rep2memberGrev[i].to_s
-          puts bed12Set[i][:line] + \"\t\" + iso + ',' + loc
+          puts bed12Set[i][:line] + \"\t\" + iso + ',' + loc + ',aggScore=' + aggScore.to_s
         end
       end
 
@@ -641,12 +653,13 @@ cmd_assignTranscriptsToRef()
           bed12B[:name] , 
           bed12OverlapFractionHarmonicMean(bed12A, bed12B)
         ].join(\"\t\")
-    " > ${X}.txt &
+    " | gzip -c > ${X}.txt.gz &
   done
 
   wait 
+  rm -f ${tmpdir}/intersect.bed12_bed12 
 
-  cat ${tmpdir}/intersect.split.*.bed12_bed12.txt \
+  gunzip -c ${tmpdir}/intersect.split.*.bed12_bed12.txt.gz \
   | sort ${SORT_OPT} -k1,1 -k3,3nr \
   | groupBy -g 1 -c 2,3 -o first \
   | sort ${SORT_OPT} -k2,2 \
