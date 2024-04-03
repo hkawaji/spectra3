@@ -14,7 +14,7 @@ $0 is a utility to handle long read RNA-seq data. The following operations are i
 
 1. Collapse mapped reads into isoforms
 2. Merge isoforms
-3. Group isoforms into intronic isogroups and locus group.
+3. Group isoforms into isogroup and locus group.
 4. Annotate isoforms by reference gene models
 5. Assign reads to isoforms
 
@@ -27,8 +27,12 @@ The condition of the reads or isoforms that are collapsed, aggregated, annotated
 and assigned (1,2,4,5) is the concordance of the exon/intron structures allowing only
 a specified differences in junctionn boundaries (-j option), 5'-ends (-5) and 3'-ends (-3).
 
-Intronic isogroup (3) refers to a set of isoforms where the introns are subset (likely
-intron retention) or superset (likely template switching in RT) of its representative's. 
+Exonic isoform group refers to a set of isoforms where the exons are subset (exon skipping)
+or superset (exon inclusion) of its representative's. Intronic isoform group refers to a set
+of isoforms where the introns are subset (likely intron retention) or superset (likely
+template switching in RT) of its representative's. Isogroup (or isoform group) (3) refers
+a set of isoforms belonging to either exonic or intronic isoform group.
+
 Locus group (3) is also a set of isoforms at anoter level, where the exons overlap with
 each other. Highly expressed, adjacent, non-overlapping isoforms kept separate even if 
 a limited number of read throughs are found. These groupings are based on progressive
@@ -69,7 +73,6 @@ merge isoforms
 group isoforms into intronic isogroup and locus group
 
   $0 isogroup -i ISOFORMS.bed12.gz
-  $0 intronicIsogroup -i ISOFORMS.bed12.gz
 
 
 assign transcripts to the reference isoforms.
@@ -195,15 +198,16 @@ commonCodeRuby=$(cat << 'EOF'
       return 'match'
     end
 
-    def checkIntrons(intronsA, intronsB, max_fuzzy_junc)
-      intronsA.all?{|a| 
-        intronsB.any?{|b|
+    def checkRegionsAreSubset(regionsA, regionsB, max_fuzzy_junc)
+      regionsA.all?{|a| 
+        regionsB.any?{|b|
           ( rangeOverlapSize(a,b) > 0 ) &&
           ( ( a[:start] - b[:start] ).abs <= max_fuzzy_junc ) &&
           ( ( a[:end] - b[:end] ).abs <= max_fuzzy_junc     ) 
         }
       }
     end
+    
 
     def isIntronicIsogroupBed12(bed12A, bed12B, max_5p_diff, max_3p_diff, max_fuzzy_junc)
 
@@ -230,7 +234,7 @@ commonCodeRuby=$(cat << 'EOF'
 
       # ensure the leftmost exons overlap
       if rangeOverlapSize( bed12A[:exons][0], bed12B[:exons][0] ) == 0 then 
-        return 'mismatch: no overlap of leftmost introns' 
+        return 'mismatch: no overlap of the leftmost exon' 
       end
 
       # ensure the rightmost exons overlap
@@ -238,14 +242,63 @@ commonCodeRuby=$(cat << 'EOF'
         bed12A[:exons][ bed12A[:exons].length - 1 ], 
         bed12B[:exons][ bed12B[:exons].length - 1 ]
         ) == 0 then 
-        return 'mismatch: no overlap of rightmost exons' 
+        return 'mismatch: no overlap of the rightmost exon' 
       end
       
       # check if a set if introns is a subset of the other, or a superset
-      return 'isogroup' if checkIntrons( bed12A[:introns], bed12B[:introns], max_fuzzy_junc) 
-      return 'isogroup' if checkIntrons( bed12B[:introns], bed12A[:introns], max_fuzzy_junc) 
+      return 'isogroup' if checkRegionsAreSubset( bed12A[:introns], bed12B[:introns], max_fuzzy_junc) 
+      return 'isogroup' if checkRegionsAreSubset( bed12B[:introns], bed12A[:introns], max_fuzzy_junc) 
 
       return 'mismatch: no_isogroup'
+    end
+
+
+    def isExonicIsogroupBed12(bed12A, bed12B, max_5p_diff, max_3p_diff, max_fuzzy_junc)
+
+      # ensure the same chrom, strand, and acceptable 5p and 3p differences
+      return 'mismatch: chrom' if bed12A[:chrom] != bed12B[:chrom]
+      return 'mismatch: strand' if bed12A[:strand] != bed12B[:strand]
+      if ( bed12A[:strand] == '+' ) then
+        return 'mismatch: 5p' if ( (bed12A[:start] - bed12B[:start]).abs > max_5p_diff )
+        return 'mismatch: 3p' if ( (bed12A[:end] - bed12B[:end]).abs > max_3p_diff )
+      else
+        return 'mismatch: 3p' if ( (bed12A[:start] - bed12B[:start]).abs > max_3p_diff )
+        return 'mismatch: 5p' if ( (bed12A[:end] - bed12B[:end]).abs > max_5p_diff )
+      end
+
+      # ok if no introns
+      if (bed12A[:introns].length == 0) & (bed12B[:introns].length == 0) then
+        if(rangeOverlapSize(bed12A, bed12B) > 0) then
+          return 'isogroup'
+        else
+          return 'mismatch: no overlapping single exons'
+        end
+      end
+
+      # ensure the leftmost exons overlap
+      if rangeOverlapSize( bed12A[:exons][0], bed12B[:exons][0] ) == 0 then 
+        return 'mismatch: no overlap of the leftmost exon' 
+      end
+
+      # ensure the rightmost exons overlap
+      if rangeOverlapSize( 
+        bed12A[:exons][ bed12A[:exons].length - 1 ], 
+        bed12B[:exons][ bed12B[:exons].length - 1 ]
+        ) == 0 then 
+        return 'mismatch: no overlap of the rightmost exon'
+      end
+      
+      # check if a set if exons is a subset of the other, or a superset
+      return 'isogroup' if checkRegionsAreSubset( bed12A[:exons], bed12B[:exons], max_fuzzy_junc) 
+      return 'isogroup' if checkRegionsAreSubset( bed12B[:exons], bed12A[:exons], max_fuzzy_junc) 
+
+      return 'mismatch: no_isogroup'
+    end
+
+    def isIsogroupBed12(bed12A, bed12B, max_5p_diff, max_3p_diff, max_fuzzy_junc)
+      return "isogroup" if isIntronicIsogroupBed12(bed12A, bed12B, max_5p_diff, max_3p_diff, max_fuzzy_junc) == 'isogroup'
+      return "isogroup" if isExonicIsogroupBed12(bed12A, bed12B, max_5p_diff, max_3p_diff, max_fuzzy_junc) == 'isogroup'
+      return "no_qisogroup"
     end
 
 
@@ -381,7 +434,7 @@ isoformClusterRepScoreSum ()
   isoformClusterRep_sub $infile $parallel $max_5p_diff $max_3p_diff $max_fuzzy_junc sum
 }
 
-intronicIsogroups ()
+isoGrouping ()
 {
   local max_5p_diff=$1
   local max_3p_diff=$2
@@ -400,10 +453,20 @@ intronicIsogroups ()
         # find representative for each entry 'i'
         rep2member = {}
         (0 .. bed12Set.length-1).each do |i|
-          # find representative as 'k', which 'i' belongs to 
-          k = (0 .. (i-1)).find{|j| 
-            isIntronicIsogroupBed12(bed12Set[i],bed12Set[j],$max_5p_diff, $max_3p_diff, $max_fuzzy_junc) == 'isogroup' 
+
+          ## find representative as 'k', which 'i' belongs to 
+
+	        # belong to existing isogroup, in comparison with higher scoring isoforms
+          #k = (0 .. (i-1)).find{|j| 
+          #  isIsogroupBed12(bed12Set[i],bed12Set[j],$max_5p_diff, $max_3p_diff, $max_fuzzy_junc) == 'isogroup' 
+          #}
+
+	        # belong to existing isogroup, in comparison with existing isoforms (from v0.3)
+          # Note: the key order of Hash is guranteed in ruby 
+          k = rep2member.keys.find{|j| 
+            isIsogroupBed12(bed12Set[i],bed12Set[j],$max_5p_diff, $max_3p_diff, $max_fuzzy_junc) == 'isogroup' 
           }
+
           if k == nil
             # if no representtive found, 'i' become a representative by itself.
             rep2member[i] = []
@@ -424,12 +487,13 @@ intronicIsogroups ()
         (0 .. bed12Set.length-1).each do |i|
           # find representative as 'k', which 'i' belongs to 
 
-	  # belong to existing locus, when overlapping higher scoring isoforms
+	        # belong to existing locus, when overlapping higher scoring isoforms
           #k = (0 .. (i-1)).find{|j| 
           #  bed12OverlapSize( bed12Set[i], bed12Set[j] ) > 0
           #}
 
-	  # belong to existing locus, when overlapping exisiting representatives (from v0.2)
+	        # belong to existing locus, when overlapping exisiting representatives (from v0.2)
+          # Note: the key order of Hash is guranteed in ruby 
           k = rep2memberG.keys.find{|j| 
             bed12OverlapSize( bed12Set[i], bed12Set[j] ) > 0
           }
@@ -457,7 +521,7 @@ intronicIsogroups ()
 
         # print per isoGrep
         rep2member.keys.each do |i|
-	  # print members first
+          # print members first
           rep2member[i].each do |j|
             iso = 'isoG:belongTo:' + bed12Set[i][:name]
             loctype = 'locG:belongTo:loc'
@@ -465,8 +529,8 @@ intronicIsogroups ()
             loc = loctype + \$clusterId.to_s + '.' + rep2memberGrev[j].to_s
             puts bed12Set[j][:line] + \"\t\" + iso + ',' + loc
           end
-	  # print isoG rep # kawaji
-	  aggScore = bed12Set[i][:score].to_f
+	        # print isoG rep
+	        aggScore = bed12Set[i][:score].to_f
           aggScore += rep2member[i].collect{|j| bed12Set[j][:score].to_f}.sum
           iso = 'isoG:rep:' + bed12Set[i][:name]
           loctype = 'locG:belongTo:loc'
@@ -732,7 +796,7 @@ cmd_unAssignedTranscripts()
 }
 
 
-cmd_intronicIsogroup()
+cmd_isogroup()
 {
   max_5p_diff=100
   max_3p_diff=100
@@ -757,7 +821,7 @@ cmd_intronicIsogroup()
   gunzip -c ${infile} \
   | cut -f 1-12 \
   | bedtools cluster -s -i stdin \
-  | intronicIsogroups $max_5p_diff $max_3p_diff $max_fuzzy_junc \
+  | isoGrouping $max_5p_diff $max_3p_diff $max_fuzzy_junc \
   | awk 'BEGIN{OFS="\t"}{
       name = $4 "," $13 ",score:" $5
       color = "191,191,191"; score = 1;
@@ -811,11 +875,7 @@ case "${1:-}" in
     ;;
   isogroup)
     shift;
-    cmd_intronicIsogroup "$@"
-    ;;
-  intronicIsogroup)
-    shift;
-    cmd_intronicIsogroup "$@"
+    cmd_isogroup "$@"
     ;;
   *)
     usage
