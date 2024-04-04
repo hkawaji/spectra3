@@ -536,7 +536,7 @@ isoGrouping ()
           loctype = 'locG:belongTo:loc'
           loctype = 'locG:rep:loc' if rep2memberGrev[i] == i
           loc = loctype + \$clusterId.to_s + '.' + rep2memberGrev[i].to_s
-          puts bed12Set[i][:line] + \"\t\" + iso + ',' + loc + ',aggScore=' + aggScore.to_s
+          puts bed12Set[i][:line] + \"\t\" + iso + ',' + loc + ',aggScore:' + aggScore.to_s
         end
       end
 
