@@ -16,7 +16,7 @@ $0 is a utility to handle long read RNA-seq data. The following operations are s
 2. Merge isoforms
 3. Annotate isoforms by reference gene models
 4. Assign reads to isoforms
-5. Group isoforms (into the level of genes, TSS, TTS, EEO, ESS, ISS).
+5. Group isoforms (into the level of genes, TSS, TTS, SBS, ESS, ISS).
 
 
 $0 is desinged primarily for __complete length__ RNA-seq data. With the 'collapse' subcommand,
@@ -35,9 +35,9 @@ log2( reads per billion ) + log2( exon number ) is recommended. This can be achi
 "-r yes" option if the score is set as read counts. The level of groups are
 
 * gene: genes or locus
-* TSS: transription starting site
-* TTS: transcription termination site
-* EEO: Every exon overlapping
+* TSS: sharing transription starting sites
+* TTS: sharing transcription termination sites
+* SBS: having side-by-side exons (every exons overlap)
 * ESS: Exon subset or superset (exon skip or inclusion)
 * ISS: Intron subset or superset (intron retention or additional intron)
 
@@ -60,20 +60,22 @@ implemented for some subcommands (see below, by option "-x").
 Run with subcommands
 ----
 
-collapse trasncripts into isoforms
+Collapse trasncripts into isoforms. Print the collapsed isoforms with their members
+in bed12Detail format (bed12 + isoformId + members; score indicates the counts):
 
   $0 collapse -i READS.bed12.gz 
   $0 collapseTranscript -i READS.bed12.gz 
 
 
-merge isoforms
+Merge isoforms. Print the merged isoforms with its members in bed12Detail format (bed12 
++ isoformId + members; score indicates the sum of original scores):
 
   $0 merge -i ISOFORM.bed12.gz
   $0 mergeIsoforms -i ISOFORM.bed12.gz
 
 
-assign transcripts to the reference isoforms.
-printing the reference isoform with assigned counts and trasncripts
+Assign transcripts to the reference isoforms. Print the reference isoform with assigned counts
+and trasncripts in bed12+2 format (bed12 + counts + assigned transcript).
 
   $0 assign -i READS.bed12.gz -r REFERENCE.bed12.gz
   $0 assignTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
@@ -81,7 +83,7 @@ printing the reference isoform with assigned counts and trasncripts
   ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the bedtools' issue)
 
 
-print transcripts unassigned to the reference isoforms
+Print transcripts unassigned to the reference isoforms (the same format to input, bed12)
 
   $0 unassigned -i READS.bed12.gz -r REFERENCE.bed12.gz
   $0 unassignedTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
@@ -89,9 +91,22 @@ print transcripts unassigned to the reference isoforms
   ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the bedtools' issue)
 
 
-group isoforms (output BED detail format)
+Group isoforms. Print the group in bed12Detail format (bed12 + isoformId + grouping info).
+Option '-r yes' indicates recalcuration of the score as log2( reads per billion ) + log2( exon_count ),
+with assuming the original score is the read counts.
 
   $0 multigroup [-r yes] -i ISOFORMS.bed12.gz
+  $0 multigrouping [-r yes] -i ISOFORMS.bed12.gz
+
+The grouping info included in the 14th column is commma separated strings, each of
+the strings formated in (R|M):(gene|tssG|ttsG|sbsG|essG|issG):(GROUP_REP)[:EXTRA_INFO].
+For exmample,
+
+  R:gene:i101.1,R:tssG:i101.1,R:ttsG:i101.1,R:sbsG:i101.1,R:essG:i101.1:exon_consistent,R:issG:i101.1:intron_consistent
+
+The prefix R|M indicates the isoform itself is the representative (R) or a member (M)
+of the group. The group representative serves as the group ID too.
+
 
 
 
@@ -254,7 +269,7 @@ commonCodeRuby=$(cat << 'EOF'
       # check if a set if introns is a subset of the other, or a superset
       aInB = checkRegionsAreSubset( bed12A[:introns], bed12B[:introns], max_fuzzy_junc) 
       bInA = checkRegionsAreSubset( bed12B[:introns], bed12A[:introns], max_fuzzy_junc) 
-      return 'identical' if aInB & bInA
+      return 'identical' if aInB & bInA & (bed12A[:introns].length == bed12B[:introns].length)
       return 'subset' if aInB
       return 'superset' if bInA
 
@@ -276,7 +291,7 @@ commonCodeRuby=$(cat << 'EOF'
         return 'norel: 5p mismatch' if ( (bed12A[:end] - bed12B[:end]).abs > max_5p_diff )
       end
 
-      # ok if no introns
+      # ok if no introns but exon overlap
       if (bed12A[:introns].length == 0) & (bed12B[:introns].length == 0) then
         if(rangeOverlapSize(bed12A, bed12B) > 0) then
           return 'identical'
@@ -299,11 +314,13 @@ commonCodeRuby=$(cat << 'EOF'
       end
       
       # check if a set if exons is a subset of the other, or a superset
-      aInB = checkRegionsAreSubset( bed12A[:exons], bed12B[:exons], max_fuzzy_junc) 
-      bInA = checkRegionsAreSubset( bed12B[:exons], bed12A[:exons], max_fuzzy_junc) 
-      return 'identical' if aInB & bInA
-      return 'subset' if aInB
-      return 'superset' if bInA
+      indexRangeA = 1..(bed12A[:exons].length - 2)
+      indexRangeB = 1..(bed12B[:exons].length - 2)
+      aInB = checkRegionsAreSubset( bed12A[:exons][indexRangeA], bed12B[:exons][indexRangeB], max_fuzzy_junc) 
+      bInA = checkRegionsAreSubset( bed12B[:exons][indexRangeB], bed12A[:exons][indexRangeA], max_fuzzy_junc) 
+      return 'identical' if aInB & bInA & (bed12A[:exons].length == bed12B[:exons].length)
+      return 'subset' if aInB & (bed12A[:exons].length >= 2)
+      return 'superset' if bInA & (bed12B[:exons].length >= 2)
 
       return 'norel: norel'
     end
@@ -465,7 +482,7 @@ multiGrouping ()
         return rep2member
       end
 
-      def groupEeo(bed12Set)
+      def groupSbs(bed12Set)
         rep2member = {}
         (0 .. bed12Set.length-1).each do |i|
           k = rep2member.keys.find{|j| 
@@ -495,7 +512,7 @@ multiGrouping ()
         return rep2member
       end
 
-      # exonSupsetOrSubset (ess)
+      # exonSubsetOrSuperset (ess)
       def groupExonSubsetOrSuperset(bed12Set, max_5p_diff, max_3p_diff, max_fuzzy_junc)
         rep2member = {}
         (0 .. bed12Set.length-1).each do |i|
@@ -512,7 +529,7 @@ multiGrouping ()
         return rep2member
       end
 
-      # intronSupsetOrSubset (iss)
+      # intronSubsetOrSuperset (iss)
       def groupIntronSubsetOrSuperset(bed12Set, max_5p_diff, max_3p_diff, max_fuzzy_junc)
         rep2member = {}
         (0 .. bed12Set.length-1).each do |i|
@@ -549,8 +566,8 @@ multiGrouping ()
         rep2memberTss = groupStartOrEnd(bed12Set,tssKey,$max_5p_diff)
         rep2memberTts = groupStartOrEnd(bed12Set,tesKey,$max_3p_diff)
 
-        # every exons overlapping (EEO) group 
-        rep2memberEeo = groupEeo(bed12Set)
+        # side-by-side exons group 
+        rep2memberSbs = groupSbs(bed12Set)
 
         # exon / intron subset or superset
         rep2memberEss = groupExonSubsetOrSuperset(bed12Set, $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
@@ -560,7 +577,7 @@ multiGrouping ()
           :gene => rep2memberGene ,
           :tssG => rep2memberTss,
           :ttsG => rep2memberTts,
-          :eeoG => rep2memberEeo,
+          :sbsG => rep2memberSbs,
           :essG => rep2memberEss,
           :issG => rep2memberIss
         }
@@ -573,7 +590,7 @@ multiGrouping ()
         rep2memberGene.keys.each do |i|
 
           rep2memberGene[i].each do |j|
-            strArray = [ :gene , :tssG , :ttsG , :eeoG , :essG , :issG ].collect do |k|
+            strArray = [ :gene , :tssG , :ttsG , :sbsG , :essG , :issG ].collect do |k|
               # prefix - M: member, R: representative
               str = 'M:'
               str = 'R:' if groups_rev[k][j] == j
@@ -887,7 +904,7 @@ cmd_multigroup()
   | cut -f 1-12 \
   > ${tmpdir}/infile.bed12
 
-  # score recalculation as log2( reads per billion ) + log2( exon_number )
+  # score recalculation as log2( reads per billion ) + log2( exon_count )
   if [ "${scoreRecalc}" == "yes" ]; then
     total=$( cat ${tmpdir}/infile.bed12 | awk '{total += $5} END{print total}'  )
     cat ${tmpdir}/infile.bed12 \
@@ -958,7 +975,7 @@ case "${1:-}" in
     shift;
     cmd_mergeIsoforms "$@"
     ;;
-  multigroup)
+  multigroup*)
     shift;
     cmd_multigroup "$@"
     ;;
