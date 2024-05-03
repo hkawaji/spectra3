@@ -12,43 +12,47 @@ Description
 ---
 $0 is a utility to handle long read RNA-seq data. The following operations are supported:
 
-1. Collapse mapped reads into isoforms
-2. Merge isoforms
-3. Annotate isoforms by reference gene models
-4. Assign reads to isoforms
-5. Group isoforms (into the level of genes, TSS, TTS, SBS, ESS, ISS).
+1. Collapse mapped reads into isoforms ("collapse")
+2. Merge isoforms ("merge")
+3. Assign reads to isoforms ("assign")
+4. Group isoforms (into the level of genes, TSS, TTS, etc ("multigroup")
 
+The scope of $0 is primarily fo __complete length__ RNA-seq data, where the entire length
+of RNAs are captured in individual reads. It provide a mean to group individual reads or
+isoforms with choosing a representative for each group. It does not support structual
+prediction or assembly of partial reads, and only the isofroms fully supported
+by the input data from the start (5'-end) to the end (3'-end) are included in the output.
 
-$0 is desinged primarily for __complete length__ RNA-seq data. With the 'collapse' subcommand,
-a representative read among the ones sharing the same structures are selected from the input.
-As no structural prediction or assembly are performed, the entire structure of the collapsed
-results are fully supported from the start to the end by the input reads.
+The subcommand "collapse" groups the input reads into isoforms and "merge" integrates
+multiple sets of isoforms, with allowing ambiguity specified in the options (-5, -3, -j).
+The representative isoforms are selected based on the read counts. The subcommand "assign"
+makes it possible to count the isoform matching reads in a separate dataset. It also can
+be used to assign existing gene models to the isoform. 
 
-The condition that the reads or isoforms are collapsed, aggregated, annotated,
-and assigned (1,2,4,5) is the concordance of the exon/intron structures allowing only
-a specified differences in junctionn boundaries (-j option), 5'-ends (-5) and 3'-ends (-3).
-
-The collapsed isoforms can be further grouped with the 'multigroup' subcommand.
-The grouping is based on structural relationships, where the representatives are selected
-with the priority of the score value. Weighting with both the read counts and the exon numbers
-log2( reads per billion ) + log2( exon number ) is recommended. This can be achieved with
-"-r yes" option if the score is set as read counts. The level of groups are
-
+The "multigroup" support several levels of grouping, such as:
+ 
 * gene: genes or locus
-* TSS: sharing transription starting sites
-* TTS: sharing transcription termination sites
-* SBS: having side-by-side exons (every exons overlap)
-* ESS: Exon subset or superset (exon skip or inclusion)
-* ISS: Intron subset or superset (intron retention or additional intron)
+* ifam: isoform family (a set of isoforms with side-by-side exons; all exons are averlapping)
+* tss: sharing transription starting sites
+* tts: sharing transcription termination sites
+* ess: exons are subset or superset  of the representative (exon skip or inclusion)
+* iss: introns are subset or superset of the representative (intron retention or additional intron)
+
+The targets of grouping can be specified by the option "-g" (the default value
+"-g gene,ifam,tss,tts,ess,iss"). A represenatitive isoform of each group is selected
+according to the score described in the BED file. The score can be recalcurated as 
+"log2( reads per billion ) + log2( exon_count )" with option "-r yes", with assuming
+the score column represent read counts. The hybrid weighting with the expression
+level and the exon complexity is recommended. 
 
 
-Technical note - data format
+Technical note (i) - data format
 ---
 The primary data format is BED12. External tools, including paftools.js (bundled with minimap2)
 and gtfToGenePred/genePredToBed (kent Utils) are available to convert GTF into BED12. 
 
 
-Technical note - issue in bedtools
+Technical note (ii) - issue in bedtools
 ---
 This tool relys on bedtools. Its version 2.30 has has an issue in
 [handling of entries with more than 1024 bytes](https://github.com/arq5x/bedtools2/issues/1049).
@@ -67,8 +71,8 @@ in bed12Detail format (bed12 + isoformId + members; score indicates the counts):
   $0 collapseTranscript -i READS.bed12.gz 
 
 
-Merge isoforms. Print the merged isoforms with its members in bed12Detail format (bed12 
-+ isoformId + members; score indicates the sum of original scores):
+Merge isoforms. Print the merged isoforms with its members in bed12Detail format 
+(bed12 + isoformId + members; score indicates the sum of original scores):
 
   $0 merge -i ISOFORM.bed12.gz
   $0 mergeIsoforms -i ISOFORM.bed12.gz
@@ -91,24 +95,23 @@ Print transcripts unassigned to the reference isoforms (the same format to input
   ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the bedtools' issue)
 
 
-Group isoforms. Print the group in bed12Detail format (bed12 + isoformId + grouping info).
-Option '-r yes' indicates recalcuration of the score as log2( reads per billion ) + log2( exon_count ),
-with assuming the original score is the read counts.
+Group isoforms. Print the groups in bed12Detail format (bed12 + isoformId + grouping info).
 
-  $0 multigroup [-r yes] -i ISOFORMS.bed12.gz
-  $0 multigrouping [-r yes] -i ISOFORMS.bed12.gz
+  $0 multigroup [-r yes] [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
+  $0 multigrouping [-r yes]  [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
 
-The grouping info included in the 14th column is commma separated strings, each of
-the strings formated in (R|M):(gene|tssG|ttsG|sbsG|essG|issG):(GROUP_REP)[:EXTRA_INFO].
+
+The option '-r yes' indicates recalcuration of the score as log2( reads per billion ) + 
+log2( exon_count ) with assuming the original score is the read counts). 
+
+The grouping results are included in the 14th column is commma separated strings,
+each of the strings formated in (R|M):(gene|ifam|tss|tts|ess|iss):(GROUP_REP)[:EXTRA_INFO].
 For exmample,
 
-  R:gene:i101.1,R:tssG:i101.1,R:ttsG:i101.1,R:sbsG:i101.1,R:essG:i101.1:exon_consistent,R:issG:i101.1:intron_consistent
+  R:gene:i101.1,R:ifam:i101.1,R:tss:i101.1,R:tts:i101.1,R:ess:i101.1:exon_consistent,R:iss:i101.1:intron_consistent
 
 The prefix R|M indicates the isoform itself is the representative (R) or a member (M)
 of the group. The group representative serves as the group ID too.
-
-
-
 
 
 Common options
@@ -462,6 +465,7 @@ multiGrouping ()
   local max_5p_diff=$1
   local max_3p_diff=$2
   local max_fuzzy_junc=$3
+  local groupKeys=$4
 
 
   ruby -ne "
@@ -482,7 +486,7 @@ multiGrouping ()
         return rep2member
       end
 
-      def groupSbs(bed12Set)
+      def groupIfam(bed12Set)
         rep2member = {}
         (0 .. bed12Set.length-1).each do |i|
           k = rep2member.keys.find{|j| 
@@ -567,20 +571,31 @@ multiGrouping ()
         rep2memberTts = groupStartOrEnd(bed12Set,tesKey,$max_3p_diff)
 
         # side-by-side exons group 
-        rep2memberSbs = groupSbs(bed12Set)
+        rep2memberIfam = groupIfam(bed12Set)
 
         # exon / intron subset or superset
         rep2memberEss = groupExonSubsetOrSuperset(bed12Set, $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
         rep2memberIss = groupIntronSubsetOrSuperset(bed12Set, $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
+
+        groups = {}
+        groupKeys = '$groupKeys'
+        groupKeys.split(','). each do |k|
+          case k
+          when 'gene'
+            groups[k] = rep2memberGene
+          when 'ifam'
+            groups[k] = rep2memberIfam
+          when 'tss'
+            groups[k] = rep2memberTss
+          when 'tts'
+            groups[k] = rep2memberTts
+          when 'ess'
+            groups[k] = rep2memberEss
+          when 'iss'
+            groups[k] = rep2memberIss
+          end
+        end
         
-        groups = {
-          :gene => rep2memberGene ,
-          :tssG => rep2memberTss,
-          :ttsG => rep2memberTts,
-          :sbsG => rep2memberSbs,
-          :essG => rep2memberEss,
-          :issG => rep2memberIss
-        }
         groups_rev = {}
         groups.keys.each do |k|
           groups_rev[k] = groups[k].keys.collect{|a| groups[k][a].collect{|b| [b,a]} }.flatten(1).to_h
@@ -590,13 +605,13 @@ multiGrouping ()
         rep2memberGene.keys.each do |i|
 
           rep2memberGene[i].each do |j|
-            strArray = [ :gene , :tssG , :ttsG , :sbsG , :essG , :issG ].collect do |k|
+            strArray = groups.keys.collect do |k|
               # prefix - M: member, R: representative
               str = 'M:'
               str = 'R:' if groups_rev[k][j] == j
               str += k.to_s + ':' + bed12Set[ groups_rev[k] [j] ][:name]
 
-              if k == :essG
+              if k == 'ess'
                 v = isExonSetRelationshipBed12( bed12Set[j], bed12Set[ groups_rev[k] [j] ], $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
                 v = 'exon_skip' if v == 'subset'
                 v = 'exon_inclusion' if v == 'superset'
@@ -604,7 +619,7 @@ multiGrouping ()
                 str += ':' + v
               end
 
-              if k == :issG
+              if k == 'iss'
                 v = isIntronSetRelationshipBed12( bed12Set[j], bed12Set[ groups_rev[k] [j] ], $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
                 v = 'intron_retention' if v == 'subset'
                 v = 'intron_additional' if v == 'superset'
@@ -883,9 +898,11 @@ cmd_multigroup()
   max_fuzzy_junc=5
   parallel=10
   scoreRecalc=no
+  groupKeys='gene,ifam,tss,tts,ess,iss'
+
 
   ### handle options
-  while getopts i:5:3:j:p:r:h opt
+  while getopts i:5:3:j:p:r:g:h opt
   do
     case ${opt} in
     i) infile=${OPTARG};;
@@ -894,6 +911,7 @@ cmd_multigroup()
     j) max_fuzzy_junc=${OPTARG};;
     p) parallel=${OPTARG};;
     r) scoreRecalc=${OPTARG};;
+    g) groupKeys=${OPTARG};;
     *) usage;;
     esac
   done
@@ -919,7 +937,7 @@ cmd_multigroup()
 
   cat ${tmpdir}/infile.bed12 \
   | bedtools cluster -s -i stdin \
-  | multiGrouping $max_5p_diff $max_3p_diff $max_fuzzy_junc \
+  | multiGrouping $max_5p_diff $max_3p_diff $max_fuzzy_junc $groupKeys \
   | awk 'BEGIN{OFS="\t"}{$14 = $13; $13 = $4; print}' 
 
 
