@@ -32,33 +32,23 @@ be used to assign existing gene models to the isoform.
 The "multigroup" support several levels of grouping, such as:
  
 * gene: genes or locus
-* ifam: isoform family (a set of isoforms with side-by-side exons; all exons are averlapping)
+* ifam: isoform family (isoforms with side-by-side exons; all exons are averlapping)
+* altt: isoforms with alternative termini (TSS or TTS)
 * tss: sharing transription starting sites
 * tts: sharing transcription termination sites
-* ess: exons are subset or superset  of the representative (exon skip or inclusion)
-* iss: introns are subset or superset of the representative (intron retention or additional intron)
+* ess: sharing exons are subset or superset to the representative (exon skip or inclusion)
+* iss: sharing exons are subset or superset to the representative (intron retention or additional intron)
+* essaltt: ess, allowing alternative termini
+* issaltt: iss, allowing alternative termini
 
 The targets of grouping can be specified by the option "-g" (the default value
-"-g gene,ifam,tss,tts,ess,iss"). A represenatitive isoform of each group is selected
-according to the score described in the BED file. The score can be recalcurated as 
+"-g gene,ifam,altt,tss,tts,essaltt,issaltt"). A represenatitive isoform is assigned to
+each group, which is used as group ID as well. The representative is selected according
+to the score described in the BED file. The score can be recalcurated as 
 "log2( reads per billion ) + log2( exon_count )" with option "-r yes", with assuming
-the score column represent read counts. The hybrid weighting with the expression
-level and the exon complexity is recommended. 
+the score column represent read counts. This score, weighted with both he expression
+level and the exon complexity, is recommended. 
 
-
-Technical note (i) - data format
----
-The primary data format is BED12. External tools, including paftools.js (bundled with minimap2)
-and gtfToGenePred/genePredToBed (kent Utils) are available to convert GTF into BED12. 
-
-
-Technical note (ii) - issue in bedtools
----
-This tool relys on bedtools. Its version 2.30 has has an issue in
-[handling of entries with more than 1024 bytes](https://github.com/arq5x/bedtools2/issues/1049).
-Use of [its workaround](https://github.com/hkawaji/bedtools2/archive/refs/tags/v2.30.0-8cae39ef.tar.gz)
-is recommended. An alternative solution (skipping entries with more than 1024 bytes) is
-implemented for some subcommands (see below, by option "-x").
 
 
 Run with subcommands
@@ -105,10 +95,10 @@ The option '-r yes' indicates recalcuration of the score as log2( reads per bill
 log2( exon_count ) with assuming the original score is the read counts). 
 
 The grouping results are included in the 14th column is commma separated strings,
-each of the strings formated in (R|M):(gene|ifam|tss|tts|ess|iss):(GROUP_REP)[:EXTRA_INFO].
+each of the strings formated in (R|M):(gene|ifam|tss|tts|ess|iss|essaltt|issaltt):(GROUP_REP)[:EXTRA_INFO].
 For exmample,
 
-  R:gene:i101.1,R:ifam:i101.1,R:tss:i101.1,R:tts:i101.1,R:ess:i101.1:exon_consistent,R:iss:i101.1:intron_consistent
+  R:gene:i101.1,R:ifam:i101.1,R:tss:i101.1,R:tts:i101.1,R:essaltt:i101.1:exon_consistent,R:issaltt:i101.1:intron_consistent
 
 The prefix R|M indicates the isoform itself is the representative (R) or a member (M)
 of the group. The group representative serves as the group ID too.
@@ -127,6 +117,21 @@ Requirements
 * [bedtools](https://github.com/arq5x/bedtools2) tested in 2.30
 * ruby (tested in 3.1)
 * awk (tested in GNU Awk 4.0.2)
+
+
+Technical note (i) - data format
+---
+The primary data format is BED12. External tools, including paftools.js (bundled with minimap2)
+and gtfToGenePred/genePredToBed (kent Utils) are available to convert GTF into BED12. 
+
+
+Technical note (ii) - issue in bedtools
+---
+This tool relys on bedtools. Its version 2.30 has has an issue in
+[handling of entries with more than 1024 bytes](https://github.com/arq5x/bedtools2/issues/1049).
+Use of [its workaround](https://github.com/hkawaji/bedtools2/archive/refs/tags/v2.30.0-8cae39ef.tar.gz)
+is recommended. An alternative solution (skipping entries with more than 1024 bytes) is
+implemented for some subcommands (see below, by option "-x").
 
 
 Author
@@ -486,6 +491,23 @@ multiGrouping ()
         return rep2member
       end
 
+      # isoforms with alternative termini (TSS or TTS)
+      def groupAltT(bed12Set, max_fuzzy_junc)
+        rep2member = {}
+        (0 .. bed12Set.length-1).each do |i|
+          k = rep2member.keys.find{|j| 
+            isMatchingBed12(bed12Set[i], bed12Set[j], 1e9, 1e9, max_fuzzy_junc) == 'match'
+          }
+          if k == nil
+            rep2member[i] = [i]
+          else
+            rep2member[k].push(i)
+          end
+        end
+        return rep2member
+      end
+
+      # isoform family (side-by-side exons group)
       def groupIfam(bed12Set)
         rep2member = {}
         (0 .. bed12Set.length-1).each do |i|
@@ -550,6 +572,39 @@ multiGrouping ()
         return rep2member
       end
 
+      # exonSubsetOrSupersetAltT (essaltt)
+      def groupExonSubsetOrSupersetAltT(bed12Set, max_fuzzy_junc)
+        rep2member = {}
+        (0 .. bed12Set.length-1).each do |i|
+          k = rep2member.keys.find{|j| 
+            tmp = isExonSetRelationshipBed12(bed12Set[i],bed12Set[j], 1e9, 1e9, max_fuzzy_junc)
+            ! tmp.match('^norel')
+          }
+          if k == nil
+            rep2member[i] = [i]
+          else
+            rep2member[k].push(i)
+          end
+        end
+        return rep2member
+      end
+
+      # intronSubsetOrSuperset (issaltt)
+      def groupIntronSubsetOrSupersetAltT(bed12Set, max_fuzzy_junc)
+        rep2member = {}
+        (0 .. bed12Set.length-1).each do |i|
+          k = rep2member.keys.find{|j| 
+            tmp = isIntronSetRelationshipBed12(bed12Set[i],bed12Set[j], 1e9, 1e9, max_fuzzy_junc)
+            ! tmp.match('^norel')
+          }
+          if k == nil
+            rep2member[i] = [i]
+          else
+            rep2member[k].push(i)
+          end
+        end
+        return rep2member
+      end
 
       # print function
       def printEntries
@@ -560,22 +615,10 @@ multiGrouping ()
 
         tssKey = :start
         tssKey = :end if bed12Set[0][:strand] == '-'
-        tesKey = :end
-        tesKey = :start if bed12Set[0][:strand] == '-'
+        ttsKey = :end
+        ttsKey = :start if bed12Set[0][:strand] == '-'
 
-        # gene group
         rep2memberGene = groupGene(bed12Set)
-
-        # TSS , TES grouping
-        rep2memberTss = groupStartOrEnd(bed12Set,tssKey,$max_5p_diff)
-        rep2memberTts = groupStartOrEnd(bed12Set,tesKey,$max_3p_diff)
-
-        # side-by-side exons group 
-        rep2memberIfam = groupIfam(bed12Set)
-
-        # exon / intron subset or superset
-        rep2memberEss = groupExonSubsetOrSuperset(bed12Set, $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
-        rep2memberIss = groupIntronSubsetOrSuperset(bed12Set, $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
 
         groups = {}
         groupKeys = '$groupKeys'
@@ -584,15 +627,29 @@ multiGrouping ()
           when 'gene'
             groups[k] = rep2memberGene
           when 'ifam'
-            groups[k] = rep2memberIfam
+            # isoform family
+            groups[k] = groupIfam(bed12Set)
+          when 'altt'
+            # isoforms allowing alternative termini (TSS or TTS)
+            groups[k] = groupAltT(bed12Set, $max_fuzzy_junc)
           when 'tss'
-            groups[k] = rep2memberTss
+            # isoforms with sharing the same TSS
+            groups[k] = groupStartOrEnd(bed12Set,tssKey,$max_5p_diff)
           when 'tts'
-            groups[k] = rep2memberTts
+            # isoforms with sharing the same TTS
+            groups[k] = groupStartOrEnd(bed12Set,ttsKey,$max_3p_diff)
           when 'ess'
-            groups[k] = rep2memberEss
+            # isoforms with exon subset or superset to the representative
+            groups[k] = groupExonSubsetOrSuperset(bed12Set, $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
           when 'iss'
-            groups[k] = rep2memberIss
+            # isoforms with intron subset or superset to the representative
+            groups[k] = groupIntronSubsetOrSuperset(bed12Set, $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
+          when 'essaltt'
+            # ESS, allowing alternative termini
+            groups[k] = groupExonSubsetOrSupersetAltT(bed12Set, $max_fuzzy_junc)
+          when 'issaltt'
+            # ISS, allowing alternative termini
+            groups[k] = groupIntronSubsetOrSupersetAltT(bed12Set, $max_fuzzy_junc)
           end
         end
         
@@ -611,16 +668,16 @@ multiGrouping ()
               str = 'R:' if groups_rev[k][j] == j
               str += k.to_s + ':' + bed12Set[ groups_rev[k] [j] ][:name]
 
-              if k == 'ess'
-                v = isExonSetRelationshipBed12( bed12Set[j], bed12Set[ groups_rev[k] [j] ], $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
+              if k == 'ess' or k == 'essaltt'
+                v = isExonSetRelationshipBed12( bed12Set[j], bed12Set[ groups_rev[k] [j] ], 1e9, 1e9, $max_fuzzy_junc)
                 v = 'exon_skip' if v == 'subset'
                 v = 'exon_inclusion' if v == 'superset'
                 v = 'exon_consistent' if v == 'identical'
                 str += ':' + v
               end
 
-              if k == 'iss'
-                v = isIntronSetRelationshipBed12( bed12Set[j], bed12Set[ groups_rev[k] [j] ], $max_5p_diff, $max_3p_diff, $max_fuzzy_junc)
+              if k == 'iss' or k == 'issaltt'
+                v = isIntronSetRelationshipBed12( bed12Set[j], bed12Set[ groups_rev[k] [j] ], 1e9, 1e9, $max_fuzzy_junc)
                 v = 'intron_retention' if v == 'subset'
                 v = 'intron_additional' if v == 'superset'
                 v = 'intron_consistent' if v == 'identical'
@@ -799,6 +856,7 @@ cmd_assignTranscriptsToRef()
 
   split --number l/${parallel} --additional-suffix=.bed12_bed12 \
     ${tmpdir}/intersect.bed12_bed12 ${tmpdir}/intersect.split.
+
   for X in ${tmpdir}/intersect.split.*.bed12_bed12
   do
     cat $X | ruby -ne "
@@ -898,7 +956,7 @@ cmd_multigroup()
   max_fuzzy_junc=5
   parallel=10
   scoreRecalc=no
-  groupKeys='gene,ifam,tss,tts,ess,iss'
+  groupKeys='gene,ifam,altt,tss,tts,essaltt,issaltt'
 
 
   ### handle options

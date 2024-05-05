@@ -12,7 +12,7 @@ Description
 3. Assign reads to isoforms ("assign")
 4. Group isoforms (into the level of genes, TSS, TTS, etc ("multigroup")
 
-The scope of ./spectra3_v0.4dev2/spectra3/spectra3.sh is primarily fo __complete length__ RNA-seq data, where the entire length
+The scope of ./spectra3.sh is primarily fo __complete length__ RNA-seq data, where the entire length
 of RNAs are captured in individual reads. It provide a mean to group individual reads or
 isoforms with choosing a representative for each group. It does not support structual
 prediction or assembly of partial reads, and only the isofroms fully supported
@@ -27,33 +27,23 @@ be used to assign existing gene models to the isoform.
 The "multigroup" support several levels of grouping, such as:
  
 * gene: genes or locus
-* ifam: isoform family (a set of isoforms with side-by-side exons; all exons are averlapping)
+* ifam: isoform family (isoforms with side-by-side exons; all exons are averlapping)
+* altt: isoforms with alternative termini (TSS or TTS)
 * tss: sharing transription starting sites
 * tts: sharing transcription termination sites
-* ess: exons are subset or superset  of the representative (exon skip or inclusion)
-* iss: introns are subset or superset of the representative (intron retention or additional intron)
+* ess: sharing exons are subset or superset to the representative (exon skip or inclusion)
+* iss: sharing exons are subset or superset to the representative (intron retention or additional intron)
+* essaltt: ess, allowing alternative termini
+* issaltt: iss, allowing alternative termini
 
 The targets of grouping can be specified by the option "-g" (the default value
-"-g gene,ifam,tss,tts,ess,iss"). A represenatitive isoform of each group is selected
-according to the score described in the BED file. The score can be recalcurated as 
+"-g gene,ifam,altt,tss,tts,essaltt,issaltt"). A represenatitive isoform is assigned to
+each group, which is used as group ID as well. The representative is selected according
+to the score described in the BED file. The score can be recalcurated as 
 "log2( reads per billion ) + log2( exon_count )" with option "-r yes", with assuming
-the score column represent read counts. The hybrid weighting with the expression
-level and the exon complexity is recommended. 
+the score column represent read counts. This score, weighted with both he expression
+level and the exon complexity, is recommended. 
 
-
-Technical note (i) - data format
----
-The primary data format is BED12. External tools, including paftools.js (bundled with minimap2)
-and gtfToGenePred/genePredToBed (kent Utils) are available to convert GTF into BED12. 
-
-
-Technical note (ii) - issue in bedtools
----
-This tool relys on bedtools. Its version 2.30 has has an issue in
-[handling of entries with more than 1024 bytes](https://github.com/arq5x/bedtools2/issues/1049).
-Use of [its workaround](https://github.com/hkawaji/bedtools2/archive/refs/tags/v2.30.0-8cae39ef.tar.gz)
-is recommended. An alternative solution (skipping entries with more than 1024 bytes) is
-implemented for some subcommands (see below, by option "-x").
 
 
 Run with subcommands
@@ -62,48 +52,48 @@ Run with subcommands
 Collapse trasncripts into isoforms. Print the collapsed isoforms with their members
 in bed12Detail format (bed12 + isoformId + members; score indicates the counts):
 
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh collapse -i READS.bed12.gz 
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh collapseTranscript -i READS.bed12.gz 
+  ./spectra3.sh collapse -i READS.bed12.gz 
+  ./spectra3.sh collapseTranscript -i READS.bed12.gz 
 
 
 Merge isoforms. Print the merged isoforms with its members in bed12Detail format 
 (bed12 + isoformId + members; score indicates the sum of original scores):
 
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh merge -i ISOFORM.bed12.gz
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh mergeIsoforms -i ISOFORM.bed12.gz
+  ./spectra3.sh merge -i ISOFORM.bed12.gz
+  ./spectra3.sh mergeIsoforms -i ISOFORM.bed12.gz
 
 
 Assign transcripts to the reference isoforms. Print the reference isoform with assigned counts
 and trasncripts in bed12+2 format (bed12 + counts + assigned transcript).
 
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh assign -i READS.bed12.gz -r REFERENCE.bed12.gz
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh assignTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
+  ./spectra3.sh assign -i READS.bed12.gz -r REFERENCE.bed12.gz
+  ./spectra3.sh assignTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
 
   ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the bedtools' issue)
 
 
 Print transcripts unassigned to the reference isoforms (the same format to input, bed12)
 
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh unassigned -i READS.bed12.gz -r REFERENCE.bed12.gz
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh unassignedTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
+  ./spectra3.sh unassigned -i READS.bed12.gz -r REFERENCE.bed12.gz
+  ./spectra3.sh unassignedTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
 
   ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the bedtools' issue)
 
 
 Group isoforms. Print the groups in bed12Detail format (bed12 + isoformId + grouping info).
 
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh multigroup [-r yes] [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
-  ./spectra3_v0.4dev2/spectra3/spectra3.sh multigrouping [-r yes]  [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
+  ./spectra3.sh multigroup [-r yes] [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
+  ./spectra3.sh multigrouping [-r yes]  [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
 
 
 The option '-r yes' indicates recalcuration of the score as log2( reads per billion ) + 
 log2( exon_count ) with assuming the original score is the read counts). 
 
 The grouping results are included in the 14th column is commma separated strings,
-each of the strings formated in (R|M):(gene|ifam|tss|tts|ess|iss):(GROUP_REP)[:EXTRA_INFO].
+each of the strings formated in (R|M):(gene|ifam|tss|tts|ess|iss|essaltt|issaltt):(GROUP_REP)[:EXTRA_INFO].
 For exmample,
 
-  R:gene:i101.1,R:ifam:i101.1,R:tss:i101.1,R:tts:i101.1,R:ess:i101.1:exon_consistent,R:iss:i101.1:intron_consistent
+  R:gene:i101.1,R:ifam:i101.1,R:tss:i101.1,R:tts:i101.1,R:essaltt:i101.1:exon_consistent,R:issaltt:i101.1:intron_consistent
 
 The prefix R|M indicates the isoform itself is the representative (R) or a member (M)
 of the group. The group representative serves as the group ID too.
@@ -124,8 +114,22 @@ Requirements
 * awk (tested in GNU Awk 4.0.2)
 
 
+Technical note (i) - data format
+---
+The primary data format is BED12. External tools, including paftools.js (bundled with minimap2)
+and gtfToGenePred/genePredToBed (kent Utils) are available to convert GTF into BED12. 
+
+
+Technical note (ii) - issue in bedtools
+---
+This tool relys on bedtools. Its version 2.30 has has an issue in
+[handling of entries with more than 1024 bytes](https://github.com/arq5x/bedtools2/issues/1049).
+Use of [its workaround](https://github.com/hkawaji/bedtools2/archive/refs/tags/v2.30.0-8cae39ef.tar.gz)
+is recommended. An alternative solution (skipping entries with more than 1024 bytes) is
+implemented for some subcommands (see below, by option "-x").
+
+
 Author
 -------
 KAWAJI, Hideya
-
 
