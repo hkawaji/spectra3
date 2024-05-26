@@ -10,34 +10,33 @@ usage()
 
 Description
 ---
-$0 is a utility to handle long read RNA-seq data. The following operations are supported:
+
+"spectra3.sh" is a utility to handle long read RNA-seq data. The scope of "spectra3.sh"
+is primarily for __complete length__ RNA-seq data, where the entire length of RNAs are
+captured in individual reads. The following operations are supported:
 
 1. Collapse mapped reads into isoforms ("collapse")
-2. Merge isoforms ("merge")
-3. Assign reads to isoforms ("assign")
-4. Group isoforms (into the level of genes, TSS, TTS, etc ("multigroup")
-
-The scope of $0 is primarily fo __complete length__ RNA-seq data, where the entire length
-of RNAs are captured in individual reads. It provide a mean to group individual reads or
-isoforms with choosing a representative for each group. It does not support structual
-prediction or assembly of partial reads, and only the isofroms fully supported
-by the input data from the start (5'-end) to the end (3'-end) are included in the output.
+2. Merge the isoforms ("merge")
+3. Assign reads/isoforms/gene models to the reference gene models ("assign")
+4. Group isoforms (into the level of genes, TSS, TTS, etc ("multigroup"))
 
 The subcommand "collapse" groups the input reads into isoforms and "merge" integrates
 multiple sets of isoforms, with allowing ambiguity specified in the options (-5, -3, -j).
-The representative isoforms are selected based on the read counts. The subcommand "assign"
-makes it possible to count the isoform matching reads in a separate dataset. It also can
-be used to assign existing gene models to the isoform. 
+The representative isoforms are selected based on the read counts. All output of both 
+"collapse" and "merge" are the structures fully supported by a single read at least from
+5'- to 3'-ends. No structural predictions were performed in any levels. 
 
-The "multigroup" support several levels of grouping, such as:
+The subcommand "assign" makes it possible to count the isoform matching reads in a separate
+dataset. It also can be used to annotate obtained isoforms based on existing gene models.
+The "multigroup" support the following levels of grouping:
  
 * gene: genes or locus
 * ifam: isoform family (isoforms with side-by-side exons; all exons are averlapping)
-* altt: isoforms with alternative termini (TSS or TTS)
-* tss: sharing transription starting sites
-* tts: sharing transcription termination sites
-* ess: sharing exons are subset or superset to the representative (exon skip or inclusion)
-* iss: sharing exons are subset or superset to the representative (intron retention or additional intron)
+* altt: isoforms, which share the same exons but with alternative termini (TSS or TTS)
+* tss: isoforms, which share the same transription starting site
+* tts: isoforms, which share the same transcription termination sites
+* ess: isoforms, which exons are subset or superset to the representative's (exon skip or inclusion)
+* iss: isoforms, which introns are subset or superset to the representative's (intron retention or additional intron)
 * essaltt: ess, allowing alternative termini
 * issaltt: iss, allowing alternative termini
 
@@ -51,53 +50,55 @@ level and the exon complexity, is recommended.
 
 
 
-Run with subcommands
+Run with a subcommand
 ----
 
-Collapse trasncripts into isoforms. Print the collapsed isoforms with their members
+Collapse transcripts into isoforms. Print the collapsed isoforms with their members
 in bed12Detail format (bed12 + isoformId + members; score indicates the counts):
 
-  $0 collapse -i READS.bed12.gz 
-  $0 collapseTranscript -i READS.bed12.gz 
+  ./spectra3.sh collapse -i READS.bed12.gz 
+  ./spectra3.sh collapseTranscript -i READS.bed12.gz 
+
 
 
 Merge isoforms. Print the merged isoforms with its members in bed12Detail format 
 (bed12 + isoformId + members; score indicates the sum of original scores):
 
-  $0 merge -i ISOFORM.bed12.gz
-  $0 mergeIsoforms -i ISOFORM.bed12.gz
+  ./spectra3.sh merge -i ISOFORM.bed12.gz
+  ./spectra3.sh mergeIsoforms -i ISOFORM.bed12.gz
+
 
 
 Assign transcripts to the reference isoforms. Print the reference isoform with assigned counts
-and trasncripts in bed12+2 format (bed12 + counts + assigned transcript).
+and transcripts in bed12+2 format (bed12 + counts + assigned transcript).
 
-  $0 assign -i READS.bed12.gz -r REFERENCE.bed12.gz
-  $0 assignTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
+  ./spectra3.sh assign -i READS.bed12.gz -r REFERENCE.bed12.gz
+  ./spectra3.sh assignTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
 
   ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the issue of 
   bedtools. See technical note (ii) below.)
 
 
+
 Print transcripts unassigned to the reference isoforms (the same format to input, bed12)
 
-  $0 unassigned -i READS.bed12.gz -r REFERENCE.bed12.gz
-  $0 unassignedTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
+  ./spectra3.sh unassigned -i READS.bed12.gz -r REFERENCE.bed12.gz
+  ./spectra3.sh unassignedTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
 
-  ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the bedtools' issue)
 
 
 Group isoforms. Print the groups in bed12Detail format (bed12 + isoformId + grouping info).
 
-  $0 multigroup [-r yes] [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
-  $0 multigrouping [-r yes]  [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
+  ./spectra3.sh multigroup [-r yes] [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
+  ./spectra3.sh multigrouping [-r yes]  [-g gene,ifam,tss,tts,ess,iss] -i ISOFORMS.bed12.gz
 
 
-The option '-r yes' indicates recalcuration of the score as log2( reads per billion ) + 
-log2( exon_count ) with assuming the original score is the read counts). 
+The option '-r yes' indicates re-calculation of the score as log2( reads per billion ) + 
+log2( exon_count ) with assuming the score (5th) column indicates the read counts. 
 
-The grouping results are included in the 14th column is commma separated strings,
+The grouping results are included in the 14th column is comma separated strings,
 each of the strings formated in (R|M):(gene|ifam|tss|tts|ess|iss|essaltt|issaltt):(GROUP_REP)[:EXTRA_INFO].
-For exmample,
+For example,
 
   R:gene:i101.1,R:ifam:i101.1,R:tss:i101.1,R:tts:i101.1,R:essaltt:i101.1:exon_consistent,R:issaltt:i101.1:intron_consistent
 
@@ -121,12 +122,14 @@ Common:
 * [-h]
   - Print help message.
 
+
 Additional options for "assigned" , "unassigned"
 
 * [-x yes|no] 
   - skip entries with more than 1024 bytes. Default is no.
 * [-f 0.8] 
   - fraction of overlapping to be considered as assigned. Default is 0.8.
+
 
 Additional options for "multigroup"
 
