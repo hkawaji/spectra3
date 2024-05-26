@@ -144,8 +144,9 @@ Requirements
 
 Technical note (i) - data format
 ---
-The primary data format is BED12. External tools, including paftools.js (bundled with minimap2)
-and gtfToGenePred/genePredToBed (kent Utils) are available to convert GTF into BED12. 
+The primary data format is BED12. External tools, including paftools.js (bundled with minimap2;
+"splice2bed" subcommand) and gtfToGenePred/genePredToBed (kent Utils) are available to convert
+GTF into BED12. bedToGenePred/genePredToGtf are available for the reverse conversion.
 
 
 Technical note (ii) - issue in bedtools
