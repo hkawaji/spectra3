@@ -74,7 +74,8 @@ and trasncripts in bed12+2 format (bed12 + counts + assigned transcript).
   $0 assign -i READS.bed12.gz -r REFERENCE.bed12.gz
   $0 assignTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
 
-  ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the bedtools' issue)
+  ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the issue of 
+  bedtools. See technical note (ii) below.)
 
 
 Print transcripts unassigned to the reference isoforms (the same format to input, bed12)
@@ -104,12 +105,36 @@ The prefix R|M indicates the isoform itself is the representative (R) or a membe
 of the group. The group representative serves as the group ID too.
 
 
-Common options
+Options
 ---
+
+Common: 
+
 * [-5 max_5p_diff] 
-* [-3 max_3p_diff] 
+  - Maximum difference of 5'-ends to be considered. Default is 100.
+* [-3 max_3p_diff]
+  - Maximum difference of 3'-ends to be considered. Default is 100.
 * [-j max_fuzzy_junc] 
+  - Maximum difference of junctions to be considered. Default is 5.
 * [-p parallel]
+  - Number of maximum parallel jobs. Default is 10.
+* [-h]
+  - Print help message.
+
+Additional options for "assigned" , "unassigned"
+
+* [-x yes|no] 
+  - skip entries with more than 1024 bytes. Default is no.
+* [-f 0.8] 
+  - fraction of overlapping to be considered as assigned. Default is 0.8.
+
+Additional options for "multigroup"
+
+* [-r yes|no] 
+  - recalculate the score as log2( reads per billion ) + log2( exon_count ). Default is no.
+* [-g gene,ifam,tss,tts,ess,iss]
+  - grouping targets. Default is gene,ifam,tss,tts,ess,iss.
+
 
 
 Requirements
@@ -854,6 +879,13 @@ cmd_assignTranscriptsToRef()
   intersectBed -r -f ${fraction} -s -sorted -wa -wb -a ${tmpdir}/infile.bed12 -b ${tmpdir}/reffile.bed12  \
   > ${tmpdir}/intersect.bed12_bed12
 
+  lines=$( head ${tmpdir}/intersect.bed12_bed12 | wc -l)
+  if [ $lines -eq 0 ]; then
+    cat ${tmpdir}/reffile.bed12.sortedByName \
+    | awk 'BEGIN{OFS="\t"}{ print $0, 0, "NA"}'
+    exit 0
+  fi
+
   split --number l/${parallel} --additional-suffix=.bed12_bed12 \
     ${tmpdir}/intersect.bed12_bed12 ${tmpdir}/intersect.split.
 
@@ -885,8 +917,8 @@ cmd_assignTranscriptsToRef()
   | awk 'BEGIN{OFS="\t"}{if ($2 == 0){$3 = "NA"}; print}' \
   | join -t $'\t' -a 1 -1 4 -2 1 ${tmpdir}/reffile.bed12.sortedByName - \
   | awk 'BEGIN{OFS="\t"}{name=$1;$1=$2;$2=$3;$3=$4;$4=name;print}'
-
 }
+
 
 cmd_unAssignedTranscripts()
 {
@@ -894,10 +926,11 @@ cmd_unAssignedTranscripts()
   max_3p_diff=100
   max_fuzzy_junc=5
   parallel=10
+  fraction=0.8
   skip1024=no
 
   ### handle options
-  while getopts i:r:j:5:3:p:x:h opt
+  while getopts i:r:j:5:3:p:f:x:h opt
   do
     case ${opt} in
     i) infile=${OPTARG};;
@@ -906,6 +939,7 @@ cmd_unAssignedTranscripts()
     3) max_3p_diff=${OPTARG};;
     j) max_fuzzy_junc=${OPTARG};;
     p) parallel=${OPTARG};;
+    f) fraction=${OPTARG};;
     x) skip1024=${OPTARG};;
     *) usage;;
     esac
@@ -933,7 +967,7 @@ cmd_unAssignedTranscripts()
   sort ${SORT_OPT} -k4,4 ${tmpdir}/infile.bed12 > ${tmpdir}/infile.bed12.sortedByName
   sort ${SORT_OPT} -k4,4 ${tmpdir}/reffile.bed12 > ${tmpdir}/reffile.bed12.sortedByName
 
-  intersectBed -s -sorted -wa -wb -a ${tmpdir}/infile.bed12 -b ${tmpdir}/reffile.bed12 \
+  intersectBed -r -f ${fraction} -s -sorted -wa -wb -a ${tmpdir}/infile.bed12 -b ${tmpdir}/reffile.bed12 \
   | ruby -ne "
     BEGIN{ $commonCodeRuby }
     cols = \$_.chomp.split(\"\t\")

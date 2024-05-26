@@ -12,7 +12,7 @@ Description
 3. Assign reads to isoforms ("assign")
 4. Group isoforms (into the level of genes, TSS, TTS, etc ("multigroup")
 
-The scope of ./spectra3.sh is primarily fo __complete length__ RNA-seq data, where the entire length
+The scope of $0 is primarily fo __complete length__ RNA-seq data, where the entire length
 of RNAs are captured in individual reads. It provide a mean to group individual reads or
 isoforms with choosing a representative for each group. It does not support structual
 prediction or assembly of partial reads, and only the isofroms fully supported
@@ -77,8 +77,8 @@ Print transcripts unassigned to the reference isoforms (the same format to input
   ./spectra3.sh unassigned -i READS.bed12.gz -r REFERENCE.bed12.gz
   ./spectra3.sh unassignedTranscript -i READS.bed12.gz -r REFERENCE.bed12.gz
 
-  ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the bedtools' issue)
-
+  ("-x yes" to skip entries with more than 1024 bytes, as a workaround for the issue of 
+  bedtools. See technical note (ii) below.)
 
 Group isoforms. Print the groups in bed12Detail format (bed12 + isoformId + grouping info).
 
@@ -99,12 +99,38 @@ The prefix R|M indicates the isoform itself is the representative (R) or a membe
 of the group. The group representative serves as the group ID too.
 
 
-Common options
+Options
 ---
+
+Common: 
+
 * [-5 max_5p_diff] 
-* [-3 max_3p_diff] 
+  - Maximum difference of 5'-ends to be considered. Default is 100.
+* [-3 max_3p_diff]
+  - Maximum difference of 3'-ends to be considered. Default is 100.
 * [-j max_fuzzy_junc] 
+  - Maximum difference of junctions to be considered. Default is 5.
 * [-p parallel]
+  - Number of maximum parallel jobs. Default is 10.
+* [-h]
+  - Print help message.
+
+
+Additional options for "assigned" , "unassigned"
+
+* [-x yes|no] 
+  - skip entries with more than 1024 bytes. Default is no.
+* [-f 0.8] 
+  - fraction of overlapping to be considered as assigned. Default is 0.8.
+
+
+Additional options for "multigroup"
+
+* [-r yes|no] 
+  - recalculate the score as log2( reads per billion ) + log2( exon_count ). Default is no.
+* [-g gene,ifam,tss,tts,ess,iss]
+  - grouping targets. Default is gene,ifam,tss,tts,ess,iss.
+
 
 
 Requirements
@@ -132,4 +158,3 @@ implemented for some subcommands (see below, by option "-x").
 Author
 -------
 KAWAJI, Hideya
-
