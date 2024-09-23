@@ -881,21 +881,24 @@ cmd_assignTranscriptsToRef()
   sort ${SORT_OPT} -k4,4 ${tmpdir}/reffile.bed12 > ${tmpdir}/reffile.bed12.sortedByName
 
   intersectBed -r -f ${fraction} -s -sorted -wa -wb -a ${tmpdir}/infile.bed12 -b ${tmpdir}/reffile.bed12  \
-  > ${tmpdir}/intersect.bed12_bed12
+  | gzip -c > ${tmpdir}/intersect.bed12_bed12.gz
 
-  lines=$( head ${tmpdir}/intersect.bed12_bed12 | wc -l)
+  lines=$( gunzip -c ${tmpdir}/intersect.bed12_bed12.gz | wc -l)
   if [ $lines -eq 0 ]; then
     cat ${tmpdir}/reffile.bed12.sortedByName \
     | awk 'BEGIN{OFS="\t"}{ print $0, 0, "NA"}'
     exit 0
   fi
 
-  split --number l/${parallel} --additional-suffix=.bed12_bed12 \
-    ${tmpdir}/intersect.bed12_bed12 ${tmpdir}/intersect.split.
+  gunzip -c ${tmpdir}/intersect.bed12_bed12.gz \
+  | split --number r/${parallel} --additional-suffix=.bed12_bed12 --filter='gzip > $FILE.gz' \
+    - ${tmpdir}/intersect.split.
 
-  for X in ${tmpdir}/intersect.split.*.bed12_bed12
+  rm -f ${tmpdir}/intersect.bed12_bed12.gz
+
+  for X in ${tmpdir}/intersect.split.*.bed12_bed12.gz
   do
-    cat $X | ruby -ne "
+    gunzip -c $X | ruby -ne "
       BEGIN{ $commonCodeRuby }
       cols = \$_.chomp.split(\"\t\")
       bed12A = objBed12(cols[0..11])
@@ -910,9 +913,8 @@ cmd_assignTranscriptsToRef()
   done
 
   wait 
-  rm -f ${tmpdir}/intersect.bed12_bed12 
 
-  gunzip -c ${tmpdir}/intersect.split.*.bed12_bed12.txt.gz \
+  gunzip -c ${tmpdir}/intersect.split.*.bed12_bed12.gz.txt.gz \
   | sort ${SORT_OPT} -k1,1 -k3,3nr \
   | groupBy -g 1 -c 2,3 -o first \
   | sort ${SORT_OPT} -k2,2 \
