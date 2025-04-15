@@ -24,11 +24,15 @@ min_aln_coverage=0.99
 min_aln_identity=0.95
 max_insert_len=20
 
+# min aln covearge, non terminal Ns
+min_aln_coverage_ntN=0.99
+
 ### handle options
-while getopts c:i:I:q:h opt
+while getopts c:C:i:I:q:h opt
 do
   case ${opt} in
   c) min_aln_coverage=${OPTARG};;
+  C) min_aln_coverage_ntN=${OPTARG};;
   i) min_aln_identity=${OPTARG};;
   I) max_insert_len=${OPTARG};;
   q) mapQ=${OPTARG};;
@@ -40,6 +44,7 @@ done
 samtools view -q ${mapQ} -h - \
 | awk \
     --assign min_aln_coverage=$min_aln_coverage \
+    --assign min_aln_coverage_ntN=$min_aln_coverage_ntN \
     --assign min_aln_identity=$min_aln_identity \
     --assign max_insert_len=$max_insert_len \
   'BEGIN{OFS="\t"}{
@@ -65,8 +70,17 @@ samtools view -q ${mapQ} -h - \
       if (match(a[2],"^I$")) { if (insertMax < a[1] ) {insertMax = a[1]}  }
     }
 
+    # length of the sequence
+    len = length($10)
+
+    # length of the sequence, non terminal Ns
+    len_ntN = len
+    if ( match($10, "^N+") > 0 ) { len_ntN = len_ntN - RLENGTH};
+    if ( match($10, "N+$") > 0 ) { len_ntN = len_ntN - RLENGTH};
+
     # calc
-    alnCoverage = (matchOrSubNum + insNum) / length($10)
+    alnCoverage = (matchOrSubNum + insNum) / len
+    alnCoverage_ntN = (matchOrSubNum + insNum) / len_ntN
     alnIdentity = identicalNum / ( matchOrSubNum + insNum + delNum)
 
     # print for debug
@@ -74,6 +88,7 @@ samtools view -q ${mapQ} -h - \
 
     # judge
     if ( alnCoverage < min_aln_coverage ) {next}
+    if ( alnCoverage_ntN < min_aln_coverage_ntN ) {next}
     if ( alnIdentity < min_aln_identity ) {next}
     if ( insertMax   > max_insert_len   ) {next}
     print
